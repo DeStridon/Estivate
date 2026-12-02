@@ -554,6 +554,14 @@ public abstract class Context {
 		}
 	}
 
+	@SneakyThrows
+	private String queryAsStringTerminal(CreateQuery<?> query) {
+		try (ConnectionLease lease = openConnection();
+			Statement statement = queryAsStatement(query, lease.getConnection());) {
+			return statement.query();
+		}
+	}
+
 	// ==================== EXECUTE METHODS ====================
 
 	public Boolean execute(Query<?,?> query, Chronometer chronometer) {
@@ -599,70 +607,7 @@ public abstract class Context {
 		List<Index> deferredIndexes = new ArrayList<>();
 		boolean created;
 		try (ConnectionLease lease = openConnection();
-			Statement statement = new Statement(this, lease.getConnection())) {
-
-			statement.appendQuery("CREATE TABLE");
-			if(query.isIfNotExists()) {
-				statement.appendQuery("IF NOT EXISTS");
-			}
-			statement.appendQuery(nameMapper.toTableName(query.getEntity()));
-			
-			statement.appendQuery(" (");
-			for(Iter8<EntityColumn> columnIterator : Iter8.from(query.getColumns())) {
-			
-				EntityColumn column = columnIterator.getValue();
-			
-				DatabaseColumn databaseColumn = column.asDatabaseColumn();
-				statement.appendQuery(databaseColumn.getName());
-				appendColumnTypeAndSize(statement, databaseColumn);
-
-				//statement.appendQuery(columnDefinition.getFullColumnType(this));
-				// if (tableField.getCharset() != null) {
-				// 	statement.appendQuery("CHARACTER SET");
-				// 	statement.appendQuery(tableField.getCharset());
-				// }
-				// if (tableField.getCollation() != null) {
-				// 	statement.appendQuery("COLLATE");
-				// 	statement.appendQuery(tableField.getCollation());
-				// }
-				if (!column.isNullable()) {
-					statement.appendQuery("NOT NULL");
-				}
-				if (column.getDefaultValue() != null) {
-					statement.appendQuery("DEFAULT");
-					if(column.getDefaultValue().startsWith("'") && column.getDefaultValue().endsWith("'")) {
-						statement.appendQuery(column.getDefaultValue());
-					}
-					else {
-						statement.appendQuery("'" + column.getDefaultValue() + "'");
-					}
-				}
-				if (column.isAutoIncrement()) {
-					appendAutoIncrement(statement);
-				}
-				if (Boolean.TRUE.equals(column.getPrimaryKey())) {
-					statement.appendQuery("PRIMARY KEY");
-				}
-				// if (entityColumn.getComment() != null) {
-				// 	statement.appendQuery("COMMENT");
-				// 	statement.appendQuery("'" + entityColumn.getComment().replace("'", "''") + "'");
-				// }
-				if(!columnIterator.isLast()){
-					statement.appendQuery(",");
-				}
-			}
-			
-			for(Index index : query.getIndexes()) {
-				IndexType type = index.getType() != null ? index.getType() : IndexType.DEFAULT;
-				if(!supportsInlineIndex(type)) {
-					deferredIndexes.add(index);
-					continue;
-				}
-
-				statement.appendQuery(",");
-				appendInlineIndex(statement, index);
-			}
-			statement.appendQuery(")");
+			Statement statement = queryAsStatement(query, lease.getConnection(), deferredIndexes)) {
 			created = statement.executeForValidation();
 		}
 
@@ -2032,9 +1977,65 @@ public abstract class Context {
 		return sql.get();
 	}
 
+	public String queryAsString(CreateQuery<?> query) {
+		return queryAsStringTerminal(query);
+	}
+
 
 	public Statement queryAsStatement(Query<?,?> query, Connection connection) {
 		return new Statement(this, connection, query);
+	}
+
+	public Statement queryAsStatement(CreateQuery<?> query, Connection connection) {
+		return queryAsStatement(query, connection, new ArrayList<>());
+	}
+
+	private Statement queryAsStatement(CreateQuery<?> query, Connection connection, List<Index> deferredIndexes) {
+		Statement statement = new Statement(this, connection);
+
+		statement.appendQuery("CREATE TABLE");
+		if(query.isIfNotExists()) {
+			statement.appendQuery("IF NOT EXISTS");
+		}
+		statement.appendQuery(nameMapper.toTableName(query.getEntity()));
+
+		statement.appendQuery(" (");
+		for(Iter8<EntityColumn> columnIterator : Iter8.from(query.getColumns())) {
+
+			EntityColumn column = columnIterator.getValue();
+
+			DatabaseColumn databaseColumn = column.asDatabaseColumn();
+			statement.appendQuery(databaseColumn.getName());
+			appendColumnTypeAndSize(statement, databaseColumn);
+
+			if (!column.isNullable()) {
+				statement.appendQuery("NOT NULL");
+			}
+			appendColumnDefault(statement, column.getDefaultValue());
+			if (column.isAutoIncrement()) {
+				appendAutoIncrement(statement);
+			}
+			if (Boolean.TRUE.equals(column.getPrimaryKey())) {
+				statement.appendQuery("PRIMARY KEY");
+			}
+			if(!columnIterator.isLast()){
+				statement.appendQuery(",");
+			}
+		}
+
+		for(Index index : query.getIndexes()) {
+			IndexType type = index.getType() != null ? index.getType() : IndexType.DEFAULT;
+			if(!supportsInlineIndex(type)) {
+				deferredIndexes.add(index);
+				continue;
+			}
+
+			statement.appendQuery(",");
+			appendInlineIndex(statement, index);
+		}
+		statement.appendQuery(")");
+
+		return statement;
 	}
 
 	public Statement queryAsStatement(AlterQuery<?> query, Connection connection) {
@@ -2060,9 +2061,7 @@ public abstract class Context {
 				if(tableField.isAutoIncrement()) {
 					appendAutoIncrement(statement);
 				}
-				if(tableField.getDefaultValue() != null) {					
-					statement.appendQuery("DEFAULT "+defaultValueForType(tableField.getDefaultValue(), addColumnOperation.getProjectedColumn().getJavaType()));
-				}
+				appendColumnDefault(statement, tableField.getDefaultValue());
 			}
 			else if(operation instanceof AlterQuery.DropColumn) {
 				AlterQuery.DropColumn dropColumnOperation = (AlterQuery.DropColumn) operation;
@@ -2081,9 +2080,7 @@ public abstract class Context {
 				if(tableField.isAutoIncrement()) {
 					appendAutoIncrement(statement);
 				}
-				if(tableField.getDefaultValue() != null) {
-					statement.appendQuery("DEFAULT "+defaultValueForType(tableField.getDefaultValue(), modifyColumnOperation.getProjectedColumn().getJavaType()));
-				}
+				appendColumnDefault(statement, tableField.getDefaultValue());
 			}
 			else if(operation instanceof AlterQuery.RenameColumn) {
 				AlterQuery.RenameColumn renameColumnOperation = (AlterQuery.RenameColumn) operation;
@@ -2131,24 +2128,14 @@ public abstract class Context {
 
 	}
 	
-	private String defaultValueForType(String defaultValue, Class<?> type) {
-		if(defaultValue == null) {
-			return null;
+	/** Appends {@code DEFAULT} plus the caller-supplied SQL literal, unchanged. */
+	private void appendColumnDefault(Statement statement, String defaultValue) {
+		if(defaultValue == null || defaultValue.isBlank()) {
+			return;
 		}
-		if(type == Boolean.class || type == boolean.class) {
-			Boolean defaultValueBool = FieldUtils.parseBoolean(defaultValue);
-			if(defaultValueBool == null) {
-				return null;
-			}
-			else {
-				return defaultValueBool.toString().toLowerCase();
-			}
-		}
-		if(defaultValue.startsWith("'") && defaultValue.endsWith("'")) {
-			return defaultValue;
-		}
-		return "'"+defaultValue+"'";
-		
+
+		statement.appendQuery("DEFAULT");
+		statement.appendQuery(defaultValue.trim());
 	}
 
 	//abstract public ColumnModel.ColumnFormat getColumnFormat(ColumnModel.EntityColumn entityColumn);

@@ -699,7 +699,7 @@ public class ResultTable implements Iterable<ResultRow>{
 
     public <T> Map<Object, List<T>> asMapList(Attribute keyAttribute, Entity<T> entity) { return asMapList(keyAttribute, entity, new LinkedHashMap<>()); }
     public <T> Map<T, List<Object>> asMapList(Entity<T> keyEntity, Attribute valueAttribute) { return asMapList(keyEntity, valueAttribute, new LinkedHashMap<>()); }
-    public <T> Map<Object, List<T>> asMapList(Attribute keyAttribute, Attribute valueAttribute) { return asMapList(keyAttribute, valueAttribute, new LinkedHashMap<>()); }
+    public Map<Object, List<Object>> asMapList(Attribute keyAttribute, Attribute valueAttribute) { return asMapList(keyAttribute, valueAttribute, new LinkedHashMap<>()); }
     public <T> Map<T, List<T>> asMapList(Entity<T> keyEntity, Entity<T> valueEntity) { return asMapList(keyEntity, valueEntity, new LinkedHashMap<>()); }
 
 

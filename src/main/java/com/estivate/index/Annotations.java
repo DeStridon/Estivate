@@ -74,6 +74,10 @@ public class Annotations {
 		return index;
 	}
 
+	/**
+	 * SQL literal appended as-is on CREATE and ALTER.
+	 * Examples: {@code 0}, {@code false}, {@code 'ELIGIBLE'}, {@code CURRENT_TIMESTAMP}, {@code b'0'}.
+	 */
 	@Target(ElementType.FIELD)
 	@Retention(RetentionPolicy.RUNTIME)
 	public static @interface ColumnDefaultValue{
