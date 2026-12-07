@@ -447,10 +447,23 @@ public class EntityMapper<U> {
 			return null;
 		}
 
+		return readTyped(resultSet, index, field, field.getType());
+	}
+
+	/**
+	 * @param destinationType type of the field that receives the value.
+	 *        {@code @Projection.Attribute} keeps this as the projection field type
+	 *        and follows {@code field} to the source entity attribute for conversion.
+	 */
+	private Object readTyped(ResultSet resultSet, int index, Field field, Class<?> destinationType) throws SQLException {
+		if(field == null) {
+			return null;
+		}
+
 		Projection.Attribute projectionAttribute = field.getDeclaredAnnotation(Projection.Attribute.class);
 		if(projectionAttribute != null) {
 			Field mappingField = EntityMetaCache.findField(projectionAttribute.entity(), projectionAttribute.attribute());
-			return readTyped(resultSet, index, mappingField);
+			return readTyped(resultSet, index, mappingField, destinationType);
 		}
 
 		FieldBinding binding = entityClassMeta.getFieldBinding(field);
@@ -463,6 +476,8 @@ public class EntityMapper<U> {
 		}
 
 		Class<?> type = field.getType();
+		Class<?> targetType = destinationType != null ? destinationType : type;
+
 		if(type.isEnum()) {
 			String raw = resultSet.getString(index);
 			if(raw == null || resultSet.wasNull()) {
@@ -482,35 +497,35 @@ public class EntityMapper<U> {
 		if(type == short.class || type == Short.class) {
 			short value = resultSet.getShort(index);
 			if(resultSet.wasNull()) {
-				return type == short.class ? Short.valueOf((short) 0) : null;
+				return targetType.isPrimitive() ? Short.valueOf((short) 0) : null;
 			}
 			return value;
 		}
 		if(type == int.class || type == Integer.class) {
 			int value = resultSet.getInt(index);
 			if(resultSet.wasNull()) {
-				return type == int.class ? Integer.valueOf(0) : null;
+				return targetType.isPrimitive() ? Integer.valueOf(0) : null;
 			}
 			return value;
 		}
 		if(type == long.class || type == Long.class) {
 			long value = resultSet.getLong(index);
 			if(resultSet.wasNull()) {
-				return type == long.class ? Long.valueOf(0L) : null;
+				return targetType.isPrimitive() ? Long.valueOf(0L) : null;
 			}
 			return value;
 		}
 		if(type == float.class || type == Float.class) {
 			float value = resultSet.getFloat(index);
 			if(resultSet.wasNull()) {
-				return type == float.class ? Float.valueOf(0f) : null;
+				return targetType.isPrimitive() ? Float.valueOf(0f) : null;
 			}
 			return value;
 		}
 		if(type == double.class || type == Double.class) {
 			double value = resultSet.getDouble(index);
 			if(resultSet.wasNull()) {
-				return type == double.class ? Double.valueOf(0d) : null;
+				return targetType.isPrimitive() ? Double.valueOf(0d) : null;
 			}
 			return value;
 		}
@@ -520,21 +535,21 @@ public class EntityMapper<U> {
 		if(type == boolean.class || type == Boolean.class) {
 			boolean value = resultSet.getBoolean(index);
 			if(resultSet.wasNull()) {
-				return type == boolean.class ? Boolean.FALSE : null;
+				return targetType.isPrimitive() ? Boolean.FALSE : null;
 			}
 			return value;
 		}
 		if(type == Byte.class || type == byte.class) {
 			byte value = resultSet.getByte(index);
 			if(resultSet.wasNull()) {
-				return type == byte.class ? Byte.valueOf((byte) 0) : null;
+				return targetType.isPrimitive() ? Byte.valueOf((byte) 0) : null;
 			}
 			return value;
 		}
 		if(type == Character.class || type == char.class) {
 			String value = resultSet.getString(index);
 			if(value == null || value.isEmpty()) {
-				return type == char.class ? '\0' : null;
+				return targetType.isPrimitive() ? '\0' : null;
 			}
 			return value.charAt(0);
 		}

@@ -61,6 +61,14 @@ public abstract class Dialect {
 				.build();
 	}
 
+	/**
+	 * When true, DML writes each table, alias, and column in {@link #quoteIdentifier(String)}.
+	 * MySQL needs this so a name such as {@code merged_into_id} is not read as {@code SELECT ... INTO}.
+	 */
+	public boolean quoteIdentifiers() {
+		return false;
+	}
+
 	/** Quotes an identifier with the dialect's quote character ({@code `} or {@code "}). */
 	public String quoteIdentifier(String identifier) {
 		String quote = identifierQuote();

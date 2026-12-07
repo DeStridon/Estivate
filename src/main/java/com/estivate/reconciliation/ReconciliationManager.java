@@ -216,7 +216,7 @@ public class ReconciliationManager {
                 if(!Objects.equals(normalizeScale(tableField.getScale()), normalizeScale(dbColumn.getScale()))) {
                     mismatches.add(Mismatch.SCALE);
                 }
-                if(!Objects.equals(tableField.getDefaultValue() == null ? "NULL" : tableField.getDefaultValue().toString(), dbColumn.getDefaultValue() == null ? "NULL" : dbColumn.getDefaultValue().toString())) { mismatches.add(Mismatch.DEFAULT); }
+                if(!DatabaseColumn.sameDefault(tableField.getDefaultValue(), dbColumn.getDefaultValue(), tableField.getType(), dbColumn.getType())) { mismatches.add(Mismatch.DEFAULT); }
                 
                 if (!mismatches.isEmpty()) {
                     

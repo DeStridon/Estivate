@@ -180,6 +180,33 @@ public abstract class Context {
 			mappedTableName(entity.entity) + '.' + mappedDatabaseField(fieldName));
 	}
 
+	/** Identifier as written in SQL. Quoted when {@link Dialect#quoteIdentifiers()} is set. */
+	public String sqlIdentifier(String identifier) {
+		if(identifier == null || !dialect.quoteIdentifiers()) {
+			return identifier;
+		}
+
+		return dialect.quoteIdentifier(identifier);
+	}
+
+	public String sqlTableName(Class<?> entityClass) {
+		return sqlIdentifier(mappedTableName(entityClass));
+	}
+
+	/** Same shape as {@link #mappedTableAttribute(Entity, String)}, with each part quoted when required. */
+	public String sqlTableAttribute(Entity<?> entity, String fieldName) {
+		if(entity == null || entity.entity == null) {
+			return sqlIdentifier(fieldName);
+		}
+
+		String column = sqlIdentifier(mappedDatabaseField(fieldName));
+		if(entity.alias != null) {
+			return sqlIdentifier(entity.alias) + '.' + column;
+		}
+
+		return sqlTableName(entity.entity) + '.' + column;
+	}
+
 	/**
 	 * Opens a JDBC connection for one Estivate operation.
 	 * Reuses the connection bound by {@link #withConnection} or a Spring {@code @Transactional}

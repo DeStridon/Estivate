@@ -17,6 +17,11 @@ import com.estivate.reconciliation.DatabaseColumn;
  */
 public class MySQLDialect extends Dialect {
 
+	@Override
+	public boolean quoteIdentifiers() {
+		return true;
+	}
+
 	// @Override
 	// public ColumnModel.ColumnFormat getColumnFormat(ColumnModel.EntityColumn entityColumn) {
 	// 	if (StringUtils.isNotBlank(entityColumn.getDesignedType())) {

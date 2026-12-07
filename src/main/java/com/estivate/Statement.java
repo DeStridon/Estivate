@@ -121,7 +121,7 @@ public class Statement implements AutoCloseable{
 		
 		// 4. Add Hint
 		if(query instanceof SelectQuery && ((SelectQuery<?>) query).getIndexHint() != null && ((SelectQuery<?>) query).getIndexNames() != null && !((SelectQuery<?>) query).getIndexNames().isEmpty()) {
-			appendQuery(((SelectQuery<?>) query).getIndexHint()+ " INDEX ("+((SelectQuery<?>) query).getIndexNames().stream().collect(Collectors.joining(", "))+")");
+			appendQuery(((SelectQuery<?>) query).getIndexHint()+ " INDEX ("+((SelectQuery<?>) query).getIndexNames().stream().map(context::sqlIdentifier).collect(Collectors.joining(", "))+")");
 		}
 		
 		// 5. Add Join (not applicable for ALTER TABLE or CREATE TABLE)
@@ -195,7 +195,7 @@ public class Statement implements AutoCloseable{
 	 */
 	private void appendSimpleUpdate(UpdateQuery<?> updateQuery) {
 		Entity<?> entity = updateQuery.getEntity();
-		this.query.append("UPDATE ").append(context.mappedTableName(entity.entity)).append(" SET ");
+		this.query.append("UPDATE ").append(context.sqlTableName(entity.entity)).append(" SET ");
 		boolean first = true;
 		for(Map.Entry<Attribute, Object> entry : updateQuery.getUpdates().entrySet()) {
 			if(!first) {
@@ -215,7 +215,7 @@ public class Statement implements AutoCloseable{
 
 	private String assignmentTarget(Attribute attribute) {
 		if(context.dialect.qualifyUpdateTarget()) {
-			return context.mappedTableAttribute(attribute.entity, attribute.attribute);
+			return context.sqlTableAttribute(attribute.entity, attribute.attribute);
 		}
 		return context.mappedDatabaseField(attribute.attribute);
 	}
@@ -233,7 +233,7 @@ public class Statement implements AutoCloseable{
 	private void appendSimpleCriterion(EstivateNode node) {
 		if(node instanceof Criterion.Operator) {
 			Criterion.Operator operator = (Criterion.Operator) node;
-			this.query.append(context.mappedTableAttribute(operator.attribute.entity, operator.attribute.attribute));
+			this.query.append(context.sqlTableAttribute(operator.attribute.entity, operator.attribute.attribute));
 			this.query.append(' ').append(operator.type.symbol).append(' ');
 			this.query.append(writeParameter(operator.attribute, operator.value));
 			return;
@@ -270,10 +270,10 @@ public class Statement implements AutoCloseable{
 			appendQuery("COUNT(*)");
 		}
 		else if(attribute.function != null) {
-			appendQuery(attribute.function.render(context.mappedTableAttribute(attribute.entity, attribute.attribute)));
+			appendQuery(attribute.function.render(context.sqlTableAttribute(attribute.entity, attribute.attribute)));
 		}
 		else {
-			appendQuery(context.mappedTableAttribute(attribute.entity, attribute.attribute));
+			appendQuery(context.sqlTableAttribute(attribute.entity, attribute.attribute));
 		}
 
 		return this;
@@ -317,7 +317,7 @@ public class Statement implements AutoCloseable{
 			Attribute valueAttribute = (Attribute) parameter;
 			String attributeField = valueAttribute.entity == null
 				? valueAttribute.attribute
-				: context.mappedTableAttribute(valueAttribute.entity, valueAttribute.attribute);
+				: context.sqlTableAttribute(valueAttribute.entity, valueAttribute.attribute);
 			if(valueAttribute.function != null) {
 				return valueAttribute.function.render(attributeField);
 			}
@@ -501,14 +501,14 @@ public class Statement implements AutoCloseable{
 			Statement subStatement = new Statement(context, connection, ((SubQueryEntity<?>) join.rightEntity).query);
 			appendQuery(subStatement.query());
 			appendQuery(") AS ");
-			appendQuery(join.rightEntity.alias);
+			appendQuery(context.sqlIdentifier(join.rightEntity.alias));
 			parameters.addAll(subStatement.parameters);
 		}
 		else{
-			appendQuery(context.mappedTableName(join.rightEntity.entity));
-			if(join.rightEntity.alias != null) { appendQuery(join.rightEntity.alias);}
+			appendQuery(context.sqlTableName(join.rightEntity.entity));
+			if(join.rightEntity.alias != null) { appendQuery(context.sqlIdentifier(join.rightEntity.alias));}
 			if(join.indexHint != null && join.indexNames != null && !join.indexNames.isEmpty()) {
-				appendQuery(join.indexHint.toString()+ " INDEX ("+join.indexNames.stream().collect(Collectors.joining(", "))+")");
+				appendQuery(join.indexHint.toString()+ " INDEX ("+join.indexNames.stream().map(context::sqlIdentifier).collect(Collectors.joining(", "))+")");
 			}
 		}
 		appendQuery("ON");
@@ -527,14 +527,14 @@ public class Statement implements AutoCloseable{
 			appendQuery(") AS ");
 			parameters.addAll(subStatement.parameters);
 			if(entity.alias != null) {
-				appendQuery(entity.alias);
+				appendQuery(context.sqlIdentifier(entity.alias));
 			}
 
 		}
 		else{
-			appendQuery(context.mappedTableName(entity.entity));
+			appendQuery(context.sqlTableName(entity.entity));
 			if(entity.alias != null) {
-				appendQuery(entity.alias);
+				appendQuery(context.sqlIdentifier(entity.alias));
 			}
 		}
 	}
@@ -544,10 +544,10 @@ public class Statement implements AutoCloseable{
 		StringBuilder sb = new StringBuilder();
 	
 		if(order.function != null) {
-			sb.append(order.function.render(context.mappedTableAttribute(order.entity, order.attribute)));
+			sb.append(order.function.render(context.sqlTableAttribute(order.entity, order.attribute)));
 		}
 		else {
-			sb.append(context.mappedTableAttribute(order.entity, order.attribute));
+			sb.append(context.sqlTableAttribute(order.entity, order.attribute));
 		}
 		sb.append(order.direction != null ? " " + order.direction.toString().toUpperCase() : "");
 	
@@ -558,7 +558,7 @@ public class Statement implements AutoCloseable{
 	
 	public String groupString(Attribute attribute) {
 		// TODO : handle attribute function level
-		return context.mappedTableAttribute(attribute.entity, attribute.attribute);
+		return context.sqlTableAttribute(attribute.entity, attribute.attribute);
 	}
 	
 	public String selectString(Attribute attribute) {
@@ -585,13 +585,13 @@ public class Statement implements AutoCloseable{
 			return "COUNT(*)" + aliasClause(attribute.alias);
 		}
 		else if (attribute.function != null) {
-			return attribute.function.render(context.mappedTableAttribute(attribute.entity, attribute.attribute)) + aliasClause(attribute.alias);
+			return attribute.function.render(context.sqlTableAttribute(attribute.entity, attribute.attribute)) + aliasClause(attribute.alias);
 		}
 
 		String alias = attribute.alias != null && !attribute.alias.isEmpty()
 				? context.mappedEntityField(attribute.alias)
 				: context.nameMapper.toEntityNameAttribute(attribute.entity, attribute.attribute);
-		return context.mappedTableAttribute(attribute.entity, attribute.attribute) + " as " + context.dialect.quoteIdentifier(alias);
+		return context.sqlTableAttribute(attribute.entity, attribute.attribute) + " as " + context.dialect.quoteIdentifier(alias);
 	}
 
 	private String aliasClause(String alias) {
@@ -668,7 +668,7 @@ public class Statement implements AutoCloseable{
 			if(!matchAgainst.inclusive){
 				appendQuery("NOT");
 			}
-			appendQuery("MATCH" + context.mappedTableAttribute(matchAgainst.attribute.entity, matchAgainst.attribute.attribute));
+			appendQuery("MATCH" + context.sqlTableAttribute(matchAgainst.attribute.entity, matchAgainst.attribute.attribute));
 			appendQuery("AGAINST(");
 			appendParameterAsValue(matchAgainst.attribute, matchAgainst.value);
 			appendQuery(")");
