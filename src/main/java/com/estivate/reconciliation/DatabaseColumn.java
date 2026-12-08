@@ -62,6 +62,34 @@ public class DatabaseColumn {
                 canonicalDefault(database, projectedType, databaseType));
     }
 
+    /**
+     * Turns an annotation default into a SQL DEFAULT expression for CREATE / ALTER.
+     * Bare values such as {@code ELIGIBLE} become {@code 'ELIGIBLE'}.
+     */
+    public static String sqlDefaultLiteral(String defaultValue, String columnType) {
+        if (defaultValue == null || defaultValue.isBlank()) {
+            return null;
+        }
+
+        String value = defaultValue.trim();
+        if (isAlreadySqlLiteral(value) || isSqlKeywordOrFunction(value)) {
+            return value;
+        }
+        if (isBooleanType(columnType)) {
+            Boolean bool = booleanLiteral(value);
+            if (bool != null) {
+                return bool.toString();
+            }
+        }
+        if (isNumericType(columnType) && value.matches("-?\\d+(\\.\\d+)?")) {
+            return value;
+        }
+        if (isStringOrEnumType(columnType) || needsQuotingAsString(value)) {
+            return "'" + value.replace("'", "''") + "'";
+        }
+        return value;
+    }
+
     private static String canonicalDefault(String value, String projectedType, String databaseType) {
         if (value == null) {
             return "NULL";
@@ -78,6 +106,36 @@ public class DatabaseColumn {
             }
         }
         return literal;
+    }
+
+    private static boolean isAlreadySqlLiteral(String value) {
+        if (value.length() >= 3
+                && (value.charAt(0) == 'b' || value.charAt(0) == 'B')
+                && value.charAt(1) == '\''
+                && value.charAt(value.length() - 1) == '\'') {
+            return true;
+        }
+        return value.length() >= 2 && value.charAt(0) == '\'' && value.charAt(value.length() - 1) == '\'';
+    }
+
+    private static boolean isSqlKeywordOrFunction(String value) {
+        String upper = value.toUpperCase();
+        return "NULL".equals(upper)
+                || "TRUE".equals(upper)
+                || "FALSE".equals(upper)
+                || "CURRENT_TIMESTAMP".equals(upper)
+                || "CURRENT_DATE".equals(upper)
+                || "CURRENT_TIME".equals(upper)
+                || upper.startsWith("CURRENT_TIMESTAMP(")
+                || upper.startsWith("NOW(")
+                || upper.startsWith("UUID(");
+    }
+
+    private static boolean needsQuotingAsString(String value) {
+        if (booleanLiteral(value) != null || value.matches("-?\\d+(\\.\\d+)?")) {
+            return false;
+        }
+        return true;
     }
 
     private static String unquoteSqlLiteral(String value) {
@@ -105,6 +163,37 @@ public class DatabaseColumn {
 
     private static boolean isBooleanType(String sqlType) {
         return "BOOLEAN".equals(canonicalType(sqlType));
+    }
+
+    private static boolean isNumericType(String sqlType) {
+        String type = canonicalType(sqlType);
+        return "INT".equals(type)
+                || "BIGINT".equals(type)
+                || "SMALLINT".equals(type)
+                || "TINYINT".equals(type)
+                || "FLOAT".equals(type)
+                || "DOUBLE".equals(type)
+                || "DECIMAL".equals(type)
+                || "NUMERIC".equals(type);
+    }
+
+    private static boolean isStringOrEnumType(String sqlType) {
+        if (sqlType == null) {
+            return false;
+        }
+        String upper = sqlType.toUpperCase().trim();
+        if (upper.startsWith("ENUM")) {
+            return true;
+        }
+        String type = canonicalType(sqlType);
+        return "VARCHAR".equals(type)
+                || "CHAR".equals(type)
+                || "TEXT".equals(type)
+                || "TINYTEXT".equals(type)
+                || "MEDIUMTEXT".equals(type)
+                || "LONGTEXT".equals(type)
+                || "CHARACTER VARYING".equals(type)
+                || "CLOB".equals(type);
     }
 
     private static String canonicalType(String sqlType) {

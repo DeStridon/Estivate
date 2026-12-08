@@ -2038,7 +2038,7 @@ public abstract class Context {
 			if (!column.isNullable()) {
 				statement.appendQuery("NOT NULL");
 			}
-			appendColumnDefault(statement, column.getDefaultValue());
+			appendColumnDefault(statement, databaseColumn);
 			if (column.isAutoIncrement()) {
 				appendAutoIncrement(statement);
 			}
@@ -2088,7 +2088,7 @@ public abstract class Context {
 				if(tableField.isAutoIncrement()) {
 					appendAutoIncrement(statement);
 				}
-				appendColumnDefault(statement, tableField.getDefaultValue());
+				appendColumnDefault(statement, tableField);
 			}
 			else if(operation instanceof AlterQuery.DropColumn) {
 				AlterQuery.DropColumn dropColumnOperation = (AlterQuery.DropColumn) operation;
@@ -2107,7 +2107,7 @@ public abstract class Context {
 				if(tableField.isAutoIncrement()) {
 					appendAutoIncrement(statement);
 				}
-				appendColumnDefault(statement, tableField.getDefaultValue());
+				appendColumnDefault(statement, tableField);
 			}
 			else if(operation instanceof AlterQuery.RenameColumn) {
 				AlterQuery.RenameColumn renameColumnOperation = (AlterQuery.RenameColumn) operation;
@@ -2155,14 +2155,15 @@ public abstract class Context {
 
 	}
 	
-	/** Appends {@code DEFAULT} plus the caller-supplied SQL literal, unchanged. */
-	private void appendColumnDefault(Statement statement, String defaultValue) {
-		if(defaultValue == null || defaultValue.isBlank()) {
+	/** Appends {@code DEFAULT} with a SQL literal valid for the column type. */
+	private void appendColumnDefault(Statement statement, DatabaseColumn column) {
+		String defaultLiteral = DatabaseColumn.sqlDefaultLiteral(column.getDefaultValue(), column.getType());
+		if(defaultLiteral == null) {
 			return;
 		}
 
 		statement.appendQuery("DEFAULT");
-		statement.appendQuery(defaultValue.trim());
+		statement.appendQuery(defaultLiteral);
 	}
 
 	//abstract public ColumnModel.ColumnFormat getColumnFormat(ColumnModel.EntityColumn entityColumn);

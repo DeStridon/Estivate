@@ -1,5 +1,6 @@
 package com.estivate.reconciliation;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -42,6 +43,16 @@ public class DefaultValueComparisonTest {
 		assertTrue(DatabaseColumn.sameDefault(null, null, "VARCHAR", "VARCHAR"));
 		assertTrue(DatabaseColumn.sameDefault("CURRENT_TIMESTAMP", "CURRENT_TIMESTAMP", "DATETIME", "DATETIME"));
 		assertFalse(DatabaseColumn.sameDefault("CURRENT_TIMESTAMP", "NOW()", "DATETIME", "DATETIME"));
+	}
+
+	@Test
+	public void sqlDefaultLiteralQuotesBareStrings() {
+		assertEquals("'ELIGIBLE'", DatabaseColumn.sqlDefaultLiteral("ELIGIBLE", "ENUM('ELIGIBLE')"));
+		assertEquals("'Europe/Paris'", DatabaseColumn.sqlDefaultLiteral("Europe/Paris", "VARCHAR"));
+		assertEquals("'ELIGIBLE'", DatabaseColumn.sqlDefaultLiteral("'ELIGIBLE'", "VARCHAR"));
+		assertEquals("0", DatabaseColumn.sqlDefaultLiteral("0", "INT"));
+		assertEquals("false", DatabaseColumn.sqlDefaultLiteral("false", "BIT"));
+		assertEquals("CURRENT_TIMESTAMP", DatabaseColumn.sqlDefaultLiteral("CURRENT_TIMESTAMP", "DATETIME"));
 	}
 
 }
