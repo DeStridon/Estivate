@@ -200,8 +200,13 @@ public class DatabaseColumn {
         if (sqlType == null) return "";
         String upper = sqlType.toUpperCase().trim();
 
+        // ENUM('a','b') and ENUM('a', 'b') must compare equal; keep quoted values intact
+        if (upper.startsWith("ENUM")) {
+            return normalizeEnumType(upper);
+        }
+
         // Remove length specification for comparison
-        if (!upper.startsWith("ENUM") && upper.contains("(")) {
+        if (upper.contains("(")) {
             upper = upper.substring(0, upper.indexOf("("));
         }
 
@@ -213,6 +218,38 @@ public class DatabaseColumn {
             case "BIT": return "BOOLEAN";     // MySQL/MariaDB store booleans as BIT(1)
             default: return upper;
         }
+    }
+
+    /**
+     * Drops whitespace outside single-quoted ENUM labels so spacing around commas
+     * does not create false TYPE mismatches during reconciliation.
+     */
+    static String normalizeEnumType(String sqlType) {
+        StringBuilder normalized = new StringBuilder(sqlType.length());
+        boolean inQuotes = false;
+
+        for (int i = 0; i < sqlType.length(); i++) {
+            char c = sqlType.charAt(i);
+
+            if (c == '\'') {
+                normalized.append(c);
+                if (inQuotes && i + 1 < sqlType.length() && sqlType.charAt(i + 1) == '\'') {
+                    normalized.append('\'');
+                    i++;
+                } else {
+                    inQuotes = !inQuotes;
+                }
+                continue;
+            }
+
+            if (!inQuotes && Character.isWhitespace(c)) {
+                continue;
+            }
+
+            normalized.append(c);
+        }
+
+        return normalized.toString();
     }
 
 

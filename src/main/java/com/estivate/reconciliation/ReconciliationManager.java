@@ -530,7 +530,7 @@ public class ReconciliationManager {
                 tryApplyResolver(bestResolver, diff);
             }
             catch (Exception e) {
-                log.warn("Failed finding resolver for diff {}\nerrorMessage:\n {}stackTrace:\n {}", diff, e.getMessage(), e.getStackTrace());
+                log.warn("Failed finding resolver for diff {}\rerrorMessage:\r {}stackTrace:\r {}", diff, e.getMessage(), e.getStackTrace());
             }
         }
         return result;
@@ -576,7 +576,7 @@ public class ReconciliationManager {
                 return true;
             }
         } catch (Exception e) {
-            log.warn("Resolver {} failed\ndiff: {}errorMessage:\n {}stackTrace:\n {}", resolver.getClass().getSimpleName(), diff, e.getMessage(), e.getStackTrace());
+            log.warn("Resolver {} failed\rdiff: {}errorMessage:\r {}stackTrace:\r {}", resolver.getClass().getSimpleName(), diff, e.getMessage(), e.getStackTrace());
         }
         return false;
     }
